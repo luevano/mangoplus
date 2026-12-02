@@ -200,6 +200,17 @@ func TestPageGet(t *testing.T) {
 	}
 }
 
+func TestPageTitleID(t *testing.T) {
+	c, lastQuery := newTestClient(t, DefaultOptions())
+	id, err := c.Page.TitleID("1020497")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id == 0 || lastQuery.Get("chapter_id") != "1020497" {
+		t.Errorf("got title %d, chapter_id %q", id, lastQuery.Get("chapter_id"))
+	}
+}
+
 func TestUser(t *testing.T) {
 	c, _ := newTestClient(t, DefaultOptions())
 

@@ -20,6 +20,29 @@ func (s *PageService) Get(id string, splitImages bool, imageQuality ImageQuality
 
 // GetContext: Same as Get, with a context.
 func (s *PageService) GetContext(ctx context.Context, id string, splitImages bool, imageQuality ImageQuality) ([]*MangaPage, error) {
+	mangaViewer, err := s.viewer(ctx, id, splitImages, imageQuality)
+	if err != nil {
+		return nil, fmt.Errorf("get chapter pages %q: %w", id, err)
+	}
+	return mangaPages(mangaViewer), nil
+}
+
+// TitleID: The id of the title the chapter belongs to, from the chapter's viewer (the
+// request reading the chapter makes, see Get).
+func (s *PageService) TitleID(id string) (int32, error) {
+	return s.TitleIDContext(context.Background(), id)
+}
+
+// TitleIDContext: Same as TitleID, with a context.
+func (s *PageService) TitleIDContext(ctx context.Context, id string) (int32, error) {
+	mangaViewer, err := s.viewer(ctx, id, false, ImageQualitySuperHigh)
+	if err != nil {
+		return 0, fmt.Errorf("get title id of chapter %q: %w", id, err)
+	}
+	return mangaViewer.GetTitleId(), nil
+}
+
+func (s *PageService) viewer(ctx context.Context, id string, splitImages bool, imageQuality ImageQuality) (*MangaViewer, error) {
 	p := map[string]string{
 		"chapter_id":  id,
 		"split":       yesNo(splitImages),
@@ -27,7 +50,7 @@ func (s *PageService) GetContext(ctx context.Context, id string, splitImages boo
 	}
 
 	if s.client.web {
-		return s.getWeb(ctx, id, p)
+		return s.getWeb(ctx, p)
 	}
 
 	subscription := s.client.options.Secret != ""
@@ -48,30 +71,30 @@ func (s *PageService) GetContext(ctx context.Context, id string, splitImages boo
 
 	res, err := s.client.Request(ctx, http.MethodGet, path, p)
 	if err != nil {
-		return nil, fmt.Errorf("get chapter pages %q: %w", id, err)
+		return nil, err
 	}
 	mangaViewer := res.GetMangaViewer()
 	if mangaViewer == nil {
-		return nil, fmt.Errorf("get chapter pages %q: no manga viewer in response", id)
+		return nil, fmt.Errorf("no manga viewer in response")
 	}
-	return mangaPages(mangaViewer), nil
+	return mangaViewer, nil
 }
 
 // getWeb: The web api's viewer, its token goes with the images (ImageHeaders).
-func (s *PageService) getWeb(ctx context.Context, id string, p map[string]string) ([]*MangaPage, error) {
+func (s *PageService) getWeb(ctx context.Context, p map[string]string) (*MangaViewer, error) {
 	p["clang"] = webContentLanguage
 	res, err := s.client.Request(ctx, http.MethodGet, PagePathApp, p)
 	if err != nil {
-		return nil, fmt.Errorf("get chapter pages %q: %w", id, err)
+		return nil, err
 	}
 	mangaViewer := res.GetMangaViewer()
 	if mangaViewer == nil {
-		return nil, fmt.Errorf("get chapter pages %q: no manga viewer in response", id)
+		return nil, fmt.Errorf("no manga viewer in response")
 	}
 	s.client.viewTokenMu.Lock()
 	s.client.viewToken = mangaViewer.ViewToken
 	s.client.viewTokenMu.Unlock()
-	return mangaPages(mangaViewer), nil
+	return mangaViewer, nil
 }
 
 func mangaPages(mangaViewer *MangaViewer) []*MangaPage {
